@@ -3705,6 +3705,15 @@ static int vidioc_enum_fmt(struct v4l2_fmtdesc *f, bool output_queue)
 				v4l_dbg(0, V4L_DEBUG_CODEC_ERROR, "fmt name too long\n");
 				f->description[sizeof(f->description) - 1] = '\0';
 			}
+			/*
+			 * The decoder reports the coded resolution with
+			 * V4L2_EVENT_SOURCE_CHANGE; clients must wait for it
+			 * before configuring CAPTURE, otherwise the later
+			 * CAPTURE streamoff resets the decoder and drops the
+			 * queued bitstream.
+			 */
+			if (output_queue)
+				f->flags |= V4L2_FMT_FLAG_DYN_RESOLUTION;
 			return 0;
 		}
 		++j;
