@@ -495,11 +495,32 @@ static long v4l2_compat_ioctl(struct file *file,
 }
 #endif
 
+/*
+ * The driver consumes OUTPUT buffers synchronously in buf_queue, so the
+ * OUTPUT queued_list is usually empty. Before CAPTURE starts streaming the
+ * stock m2m poll then reports EPOLLERR, which masks the pending
+ * SOURCE_CHANGE event clients are waiting for. Drop that false error while
+ * OUTPUT is still streaming.
+ */
+static __poll_t aml_vcodec_fop_poll(struct file *file, poll_table *wait)
+{
+	struct v4l2_fh *fh = file->private_data;
+	struct vb2_queue *src_q = v4l2_m2m_get_src_vq(fh->m2m_ctx);
+	struct vb2_queue *dst_q = v4l2_m2m_get_dst_vq(fh->m2m_ctx);
+	__poll_t rc = v4l2_m2m_fop_poll(file, wait);
+
+	if ((rc & EPOLLERR) && src_q->streaming && !src_q->error &&
+	    !dst_q->streaming)
+		rc &= ~EPOLLERR;
+
+	return rc;
+}
+
 static const struct v4l2_file_operations aml_vcodec_fops = {
 	.owner		= THIS_MODULE,
 	.open		= fops_vcodec_open,
 	.release	= fops_vcodec_release,
-	.poll		= v4l2_m2m_fop_poll,
+	.poll		= aml_vcodec_fop_poll,
 	.unlocked_ioctl = v4l2_vcodec_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl32 = v4l2_compat_ioctl,
